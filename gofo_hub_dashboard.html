@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GOFO 运输网络 Hub 运营分析Dashboard </title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0"></script>
+    <style>
+        :root {
+            --bg-primary: #0f172a;
+            --bg-page: #f1f5f9;
+            --bg-card: #ffffff;
+            --bg-header: linear-gradient(135deg, #1e3a8a 0%, #0f172a 100%);
+            --text-primary: #0f172a;
+            --text-secondary: #64748b;
+            --text-muted: #94a3b8;
+            --text-on-dark: #ffffff;
+            --border: #e2e8f0;
+            --c1: #3b82f6;
+            --c2: #10b981;
+            --c3: #f59e0b;
+            --c4: #ef4444;
+            --c5: #8b5cf6;
+            --c6: #ec4899;
+            --c7: #14b8a6;
+            --c8: #f97316;
+            --positive: #10b981;
+            --negative: #ef4444;
+            --warning: #f59e0b;
+            --gap: 16px;
+            --radius: 10px;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif;
+            background: var(--bg-page);
+            color: var(--text-primary);
+            line-height: 1.5;
+            font-size: 14px;
+        }
+        .dashboard-container { max-width: 1600px; margin: 0 auto; padding: var(--gap); }
+
+        .dashboard-header {
+            background: var(--bg-header);
+            color: var(--text-on-dark);
+            padding: 20px 28px;
+            border-radius: var(--radius);
+            margin-bottom: var(--gap);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 14px;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.15);
+        }
+        .header-title h1 {
+            font-size: 22px; font-weight: 700; letter-spacing: 0.5px;
+            display: flex; align-items: center; gap: 10px;
+        }
+        .header-title .brand {
+            background: linear-gradient(90deg, #60a5fa, #a78bfa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            font-weight: 800;
+        }
+        .header-title p { font-size: 12px; color: rgba(255,255,255,0.65); margin-top: 3px; }
+
+        .filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        .filter-group {
+            display: flex; align-items: center; gap: 6px;
+            background: rgba(255,255,255,0.08);
+            padding: 6px 10px;
+            border-radius: 6px;
+            border: 1px solid rgba(255,255,255,0.12);
+        }
+        .filter-group label { font-size: 12px; color: rgba(255,255,255,0.75); font-weight: 500; }
+        .filter-group select {
+            padding: 4px 8px;
+            border: none; background: transparent;
+            color: var(--text-on-dark);
+            font-size: 13px; cursor: pointer;
+            outline: none;
+        }
+        .filter-group select option { background: #1e3a8a; color: white; }
+
+        /* KPI ROW */
+        .kpi-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: var(--gap);
+            margin-bottom: var(--gap);
+        }
+        .kpi-card {
+            background: var(--bg-card);
+            border-radius: var(--radius);
+            padding: 18px 22px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            border: 1px solid var(--border);
+            position: relative; overflow: hidden;
+        }
+        .kpi-card::before {
+            content: '';
+            position: absolute; top: 0; left: 0; right: 0; height: 3px;
+            background: var(--accent, var(--c1));
+        }
+        .kpi-card.ok  { --accent: var(--c2); }
+        .kpi-card.warn{ --accent: var(--c3); }
+        .kpi-card.bad { --accent: var(--c4); }
+        .kpi-card.info{ --accent: var(--c5); }
+        .kpi-label {
+            font-size: 12px; color: var(--text-secondary);
+            text-transform: uppercase; letter-spacing: 0.8px;
+            margin-bottom: 6px; font-weight: 600;
+        }
+        .kpi-value {
+            font-size: 28px; font-weight: 700;
+            color: var(--text-primary); margin-bottom: 4px;
+            line-height: 1.1;
+        }
+        .kpi-value small { font-size: 14px; color: var(--text-muted); font-weight: 500; margin-left: 2px; }
+        .kpi-change {
+            font-size: 12px; font-weight: 600;
+            display: inline-flex; align-items: center; gap: 4px;
+        }
+        .kpi-change.positive { color: var(--positive); }
+        .kpi-change.negative { color: var(--negative); }
+        .kpi-change.neutral  { color: var(--text-muted); }
+
+        /* SECTION TITLE */
+        .section-title {
+            display: flex; align-items: center; justify-content: space-between;
+            margin: 6px 2px 10px 2px;
+        }
+        .section-title h2 {
+            font-size: 15px; font-weight: 700; color: var(--text-primary);
+            display: flex; align-items: center; gap: 8px;
+        }
+        .section-title h2::before {
+            content: ''; width: 4px; height: 14px;
+            background: var(--c1); border-radius: 2px;
+        }
+
+        /* CHART ROWS */
+        .chart-row {
+            display: grid;
+            gap: var(--gap);
+            margin-bottom: var(--gap);
+        }
+        .chart-row.row-1-2 { grid-template-columns: 1fr 2fr; }
+        .chart-row.row-2-1 { grid-template-columns: 2fr 1fr; }
+        .chart-row.row-1-1 { grid-template-columns: 1fr 1fr; }
+        .chart-row.row-1-1-1 { grid-template-columns: 1fr 1fr 1fr; }
+        .chart-row.row-full { grid-template-columns: 1fr; }
+
+        .chart-container {
+            background: var(--bg-card);
+            border-radius: var(--radius);
+            padding: 18px 22px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            border: 1px solid var(--border);
+        }
+        .chart-container h3 {
+            font-size: 14px; font-weight: 700;
+            color: var(--text-primary);
+            margin-bottom: 12px;
+            display: flex; align-items: center; justify-content: space-between;
+        }
+        .chart-container h3 .sub {
+            font-size: 11px; color: var(--text-muted);
+            font-weight: 500;
+        }
+        .chart-container canvas { max-height: 300px; }
+        .chart-container.tall canvas { max-height: 380px; }
+
+        /* HEATMAP */
+        .heatmap-wrapper { overflow-x: auto; padding-top: 4px; }
+        .heatmap-grid {
+            display: grid;
+            grid-template-columns: 68px repeat(24, 1fr);
+            gap: 2px; min-width: 800px;
+        }
+        .heatmap-cell {
+            height: 24px; border-radius: 3px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 10px; color: #fff; font-weight: 600;
+            cursor: pointer; transition: transform 0.1s;
+        }
+        .heatmap-cell:hover { transform: scale(1.15); z-index: 10; position: relative; outline: 2px solid var(--text-primary); }
+        .heatmap-label {
+            height: 24px; display: flex; align-items: center;
+            font-size: 12px; color: var(--text-secondary); font-weight: 600;
+        }
+        .heatmap-hour {
+            height: 20px; display: flex; align-items: center; justify-content: center;
+            font-size: 10px; color: var(--text-muted);
+        }
+        .heatmap-legend {
+            display: flex; align-items: center; gap: 6px; margin-top: 10px;
+            font-size: 11px; color: var(--text-secondary);
+        }
+        .heatmap-legend .bar {
+            display: flex; height: 10px; width: 140px;
+            border-radius: 3px; overflow: hidden;
+        }
+
+        /* RANK LIST */
+        .rank-list { list-style: none; }
+        .rank-item {
+            display: grid;
+            grid-template-columns: 28px 1fr 70px 60px;
+            gap: 10px; align-items: center;
+            padding: 9px 0;
+            border-bottom: 1px dashed var(--border);
+        }
+        .rank-item:last-child { border-bottom: none; }
+        .rank-num {
+            width: 24px; height: 24px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 12px; font-weight: 700;
+            background: var(--border); color: var(--text-secondary);
+        }
+        .rank-item:nth-child(1) .rank-num { background: #fbbf24; color: white; }
+        .rank-item:nth-child(2) .rank-num { background: #94a3b8; color: white; }
+        .rank-item:nth-child(3) .rank-num { background: #d97706; color: white; }
+        .rank-name { font-weight: 600; font-size: 13px; }
+        .rank-sub { font-size: 11px; color: var(--text-muted); }
+        .rank-bar-wrap {
+            grid-column: 3 / 4;
+            height: 6px; background: var(--border); border-radius: 3px;
+            overflow: hidden;
+        }
+        .rank-bar { height: 100%; border-radius: 3px; transition: width 0.3s; }
+        .rank-value { font-size: 13px; font-weight: 700; text-align: right; }
+
+        /* TABLE */
+        .table-section {
+            background: var(--bg-card);
+            border-radius: var(--radius);
+            padding: 18px 22px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            border: 1px solid var(--border);
+            overflow-x: auto;
+        }
+        .data-table {
+            width: 100%; border-collapse: collapse; font-size: 13px;
+        }
+        .data-table thead th {
+            text-align: left;
+            padding: 10px 12px;
+            border-bottom: 2px solid var(--border);
+            color: var(--text-secondary);
+            font-weight: 700;
+            font-size: 12px;
+            white-space: nowrap;
+            user-select: none;
+            cursor: pointer;
+        }
+        .data-table thead th:hover { color: var(--text-primary); background: #f8fafc; }
+        .data-table tbody td {
+            padding: 10px 12px;
+            border-bottom: 1px solid #f1f5f9;
+        }
+        .data-table tbody tr:hover { background: #f8fafc; }
+        .data-table tbody tr:last-child td { border-bottom: none; }
+
+        .badge {
+            display: inline-block; padding: 2px 8px;
+            border-radius: 12px; font-size: 11px; font-weight: 600;
+        }
+        .badge.grade-S { background: #dcfce7; color: #15803d; }
+        .badge.grade-A { background: #dbeafe; color: #1d4ed8; }
+        .badge.grade-B { background: #fef3c7; color: #b45309; }
+        .badge.grade-C { background: #fee2e2; color: #b91c1c; }
+        .badge.ok      { background: #dcfce7; color: #15803d; }
+        .badge.warn    { background: #fef3c7; color: #b45309; }
+        .badge.bad     { background: #fee2e2; color: #b91c1c; }
+
+        .insight-box {
+            background: linear-gradient(135deg, #eff6ff 0%, #f5f3ff 100%);
+            border-left: 4px solid var(--c1);
+            border-radius: 8px;
+            padding: 14px 18px;
+            margin-bottom: var(--gap);
+        }
+        .insight-box h3 {
+            font-size: 13px; color: var(--c1); margin-bottom: 8px;
+            display: flex; align-items: center; gap: 6px; font-weight: 700;
+        }
+        .insight-list { list-style: none; font-size: 13px; color: var(--text-primary); }
+        .insight-list li { padding: 3px 0; padding-left: 20px; position: relative; }
+        .insight-list li::before {
+            content: '→'; position: absolute; left: 0; color: var(--c1); font-weight: 700;
+        }
+        .insight-list li.bad::before { color: var(--c4); content: '⚠'; }
+        .insight-list li.good::before { color: var(--c2); content: '✓'; }
+
+        .dashboard-footer {
+            margin-top: 20px;
+            padding: 12px 20px;
+            color: var(--text-muted); font-size: 12px;
+            text-align: center;
+            border-top: 1px solid var(--border);
+        }
+
+        @media (max-width: 1100px) {
+            .chart-row.row-1-2, .chart-row.row-2-1, .chart-row.row-1-1, .chart-row.row-1-1-1 {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="dashboard-container">
+
+    <!-- HEADER -->
+    <header class="dashboard-header">
+        <div class="header-title">
+            <h1><span class="brand">GOFO</span>Hub运营分析Dashboard</h1>
+            <p>基于 Hub 维度的三阶段准点率 · 车辆承载 · 供应商绩效 · 链路协同 多维分析</p>
+        </div>
+        <div class="filters">
+            <div class="filter-group">
+                <label>Hub</label>
+                <select id="filter-hub" onchange="dashboard.applyFilters()">
+                    <option value="all">全部场站</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>供应商</label>
+                <select id="filter-supplier" onchange="dashboard.applyFilters()">
+                    <option value="all">全部供应商</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>日期类型</label>
+                <select id="filter-daytype" onchange="dashboard.applyFilters()">
+                    <option value="all">工作日+周末</option>
+                    <option value="weekday">仅工作日</option>
+                    <option value="weekend">仅周末</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>周期</label>
+                <select id="filter-period" onchange="dashboard.applyFilters()">
+                    <option value="7d">近 7 天</option>
+                    <option value="30d" selected>近 30 天</option>
+                    <option value="90d">近 90 天</option>
+                </select>
+            </div>
+        </div>
+    </header>
+
+    <!-- INSIGHT -->
+    <div class="insight-box">
+        <h3>📌 本周自动洞察</h3>
+        <ul class="insight-list" id="insight-list">
+            <li class="bad"><b>LAX.H</b> 21:00-23:00 爆仓，到车准点率 94% 但发车准点率仅 71%，场内延误占比达 38%</li>
+            <li class="bad"><b>ATL.H</b> 周末发车准点率较工作日下降 11.2pp，建议周末补充月台人力</li>
+            <li><b>供应商 飞速物流</b> 在 ORD.H 任务占比 52%，存在单一供应商集中度风险</li>
+            <li class="good"><b>DFW.H</b> 三阶段准点率均 > 92%，连续 3 周稳定，可作为标杆 Hub 输出 SOP</li>
+            <li><b>中转链路</b> SEA.H → ORD.H 平均等待 4.2h，上游发车延误是主因</li>
+        </ul>
+    </div>
+
+    <!-- KPI -->
+    <section class="kpi-row">
+        <div class="kpi-card ok">
+            <div class="kpi-label">网络综合准点率</div>
+            <div class="kpi-value" id="kpi-ontime">—</div>
+            <div class="kpi-change positive" id="kpi-ontime-change">—</div>
+        </div>
+        <div class="kpi-card info">
+            <div class="kpi-label">总任务数（近 30 天）</div>
+            <div class="kpi-value" id="kpi-tasks">—</div>
+            <div class="kpi-change positive" id="kpi-tasks-change">—</div>
+        </div>
+        <div class="kpi-card warn">
+            <div class="kpi-label">平均场内停留时长</div>
+            <div class="kpi-value" id="kpi-dwell">—<small>分钟</small></div>
+            <div class="kpi-change negative" id="kpi-dwell-change">—</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">活跃 Hub 数</div>
+            <div class="kpi-value" id="kpi-hubs">—</div>
+            <div class="kpi-change neutral" id="kpi-hubs-change">稳定</div>
+        </div>
+        <div class="kpi-card bad">
+            <div class="kpi-label">高风险 Hub</div>
+            <div class="kpi-value" id="kpi-risk">—</div>
+            <div class="kpi-change negative" id="kpi-risk-change">需重点关注</div>
+        </div>
+    </section>
+
+    <!-- ROW 1: 三阶段准点率 + 健康度排行 -->
+    <div class="section-title"><h2>一、Hub 三阶段准点率与健康度</h2></div>
+    <div class="chart-row row-2-1">
+        <div class="chart-container tall">
+            <h3>Hub 三阶段准点率对比 <span class="sub">提货 / 发车 / 到达 准点率 (%)</span></h3>
+            <canvas id="chart-ontime"></canvas>
+        </div>
+        <div class="chart-container tall">
+            <h3>Hub 健康度综合评分榜 <span class="sub">TOP 8</span></h3>
+            <ul class="rank-list" id="hub-rank"></ul>
+        </div>
+    </div>
+
+    <!-- ROW 2: 24H 热力图 + 工作日vs周末 -->
+    <div class="section-title"><h2>二、车流分布 & 时段规律</h2></div>
+    <div class="chart-row row-2-1">
+        <div class="chart-container">
+            <h3>Hub × 24 小时到车分布热力图 <span class="sub">颜色深浅 = 车流密度</span></h3>
+            <div class="heatmap-wrapper">
+                <div class="heatmap-grid" id="heatmap"></div>
+            </div>
+            <div class="heatmap-legend">
+                <span>低</span>
+                <div class="bar" id="heatmap-legend-bar"></div>
+                <span>高（爆仓）</span>
+            </div>
+        </div>
+        <div class="chart-container">
+            <h3>工作日 vs 周末 准点率 <span class="sub">各 Hub 差异（百分点）</span></h3>
+            <canvas id="chart-weekday"></canvas>
+        </div>
+    </div>
+
+    <!-- ROW 3: 供应商绩效 + 瓶颈线路 -->
+    <div class="section-title"><h2>三、供应商绩效 & 瓶颈线路</h2></div>
+    <div class="chart-row row-1-1">
+        <div class="chart-container tall">
+            <h3>供应商绩效矩阵 <span class="sub">气泡大小 = 任务量 · 右上为优质供应商</span></h3>
+            <canvas id="chart-supplier"></canvas>
+        </div>
+        <div class="chart-container tall">
+            <h3>瓶颈线路 TOP 10 <span class="sub">超时率 & 平均耗时</span></h3>
+            <canvas id="chart-lanes"></canvas>
+        </div>
+    </div>
+
+    <!-- ROW 4: 中转链路 + 供应商集中度 -->
+    <div class="section-title"><h2>四、链路协同 & 风险监控</h2></div>
+    <div class="chart-row row-1-1">
+        <div class="chart-container">
+            <h3>关键 Hub → Hub 中转等待时长 <span class="sub">平均等待 (h) · 越低越好</span></h3>
+            <canvas id="chart-transit"></canvas>
+        </div>
+        <div class="chart-container">
+            <h3>Hub 供应商集中度风险 <span class="sub">Top1 供应商占比</span></h3>
+            <canvas id="chart-concentration"></canvas>
+        </div>
+    </div>
+
+    <!-- ROW 5: 趋势 + 成本效益 -->
+    <div class="section-title"><h2>五、趋势 & 成本效益</h2></div>
+    <div class="chart-row row-2-1">
+        <div class="chart-container">
+            <h3>网络准点率 30 天趋势 <span class="sub">按日统计</span></h3>
+            <canvas id="chart-trend"></canvas>
+        </div>
+        <div class="chart-container">
+            <h3>Hub 成本效益象限 <span class="sub">单位成本 × 准点率</span></h3>
+            <canvas id="chart-cost"></canvas>
+        </div>
+    </div>
+
+    <!-- TABLE -->
+    <div class="section-title"><h2>六、Hub 运营明细表（可排序）</h2></div>
+    <div class="table-section">
+        <table class="data-table" id="data-table">
+            <thead>
+                <tr>
+                    <th data-field="hub">Hub</th>
+                    <th data-field="region">区域</th>
+                    <th data-field="tasks">任务数</th>
+                    <th data-field="pickup">提货准点率</th>
+                    <th data-field="depart">发车准点率</th>
+                    <th data-field="arrive">到达准点率</th>
+                    <th data-field="dwell">场内停留(min)</th>
+                    <th data-field="load">负荷饱和度</th>
+                    <th data-field="health">健康度</th>
+                    <th data-field="grade">等级</th>
+                    <th data-field="alert">状态</th>
+                </tr>
+            </thead>
+            <tbody id="table-body"></tbody>
+        </table>
+    </div>
+
+    <div class="dashboard-footer">
+        数据口径：基于电子围栏打点 + 任务订单表 · 数据更新时间：<span id="data-date">—</span> · 本报表使用 模拟数据（Demo） · gofo 运营分析团队
+    </div>
+</div>
+
+<script>
+// ============ MOCK DATA (虚拟数据) ============
+const COLORS = ['#3b82f6','#10b981','#f59e0b','#ef4444','#8b5cf6','#ec4899','#14b8a6','#f97316'];
+
+const HUBS = [
+    { code: 'LAX.H', name: '洛杉矶枢纽',   region: '西部', pickup: 91.2, depart: 72.8, arrive: 83.5, dwell: 142, tasks: 3820, load: 1.18, cost: 128, trend: -2.1 },
+    { code: 'ORD.H', name: '芝加哥枢纽',   region: '中部', pickup: 88.4, depart: 81.6, arrive: 86.2, dwell: 96,  tasks: 3410, load: 0.92, cost: 115, trend: +0.8 },
+    { code: 'DFW.H', name: '达拉斯枢纽',   region: '南部', pickup: 94.7, depart: 93.1, arrive: 92.5, dwell: 64,  tasks: 2980, load: 0.78, cost: 98,  trend: +1.4 },
+    { code: 'ATL.H', name: '亚特兰大枢纽', region: '东南', pickup: 89.3, depart: 84.5, arrive: 87.1, dwell: 88,  tasks: 3150, load: 0.85, cost: 108, trend: -0.6 },
+    { code: 'JFK.H', name: '纽约枢纽',     region: '东北', pickup: 86.1, depart: 78.9, arrive: 81.4, dwell: 118, tasks: 2860, load: 1.05, cost: 142, trend: -1.2 },
+    { code: 'SEA.H', name: '西雅图枢纽',   region: '西北', pickup: 90.5, depart: 85.7, arrive: 88.3, dwell: 82,  tasks: 2240, load: 0.82, cost: 112, trend: +0.3 },
+    { code: 'MIA.H', name: '迈阿密枢纽',   region: '东南', pickup: 85.2, depart: 79.3, arrive: 82.7, dwell: 108, tasks: 1980, load: 0.71, cost: 124, trend: -1.8 },
+    { code: 'DEN.H', name: '丹佛枢纽',     region: '中部', pickup: 92.4, depart: 89.8, arrive: 90.2, dwell: 72,  tasks: 1820, load: 0.68, cost: 102, trend: +0.9 }
+];
+
+// Hub health score (composite)
+HUBS.forEach(h => {
+    h.health = Math.round(h.pickup * 0.2 + h.depart * 0.35 + h.arrive * 0.3 + (100 - h.dwell/2) * 0.15);
+    h.grade = h.health >= 90 ? 'S' : h.health >= 85 ? 'A' : h.health >= 78 ? 'B' : 'C';
+    h.alert = h.load > 1.1 ? '超负荷' : h.depart < 80 ? '发车延误' : h.grade === 'S' ? '标杆' : '正常';
+});
+
+// Weekday vs Weekend (on-time rate diff)
+const WEEKDAY_WEEKEND = HUBS.map(h => ({
+    hub: h.code,
+    weekday: h.depart,
+    weekend: +(h.depart - (Math.random() * 10 + 2)).toFixed(1)
+}));
+
+// 24-hour arrival distribution per hub
+const HEATMAP = HUBS.map(h => {
+    const arr = [];
+    for (let hr = 0; hr < 24; hr++) {
+        let base = 0.3;
+        if (hr >= 8 && hr <= 10) base = 0.7;
+        else if (hr >= 14 && hr <= 17) base = 0.65;
+        else if (hr >= 21 && hr <= 23) base = h.code === 'LAX.H' ? 1.0 : 0.85;
+        else if (hr >= 0 && hr <= 5) base = 0.15;
+        const val = Math.round(base * (h.tasks / 30) * (0.8 + Math.random() * 0.4));
+        arr.push(val);
+    }
+    return { hub: h.code, hours: arr };
+});
+
+// Suppliers
+const SUPPLIERS = [
+    { name: '飞速物流',   ontime: 93.2, dwell: 68,  tasks: 1820, hub: 'ORD.H' },
+    { name: '顺通运输',   ontime: 91.8, dwell: 72,  tasks: 1620, hub: 'DFW.H' },
+    { name: '捷达货运',   ontime: 88.4, dwell: 88,  tasks: 1450, hub: 'ATL.H' },
+    { name: '中通干线',   ontime: 86.2, dwell: 98,  tasks: 1380, hub: 'LAX.H' },
+    { name: '华夏快运',   ontime: 84.5, dwell: 105, tasks: 1120, hub: 'JFK.H' },
+    { name: '长安物流',   ontime: 79.8, dwell: 125, tasks: 980,  hub: 'LAX.H' },
+    { name: '宏泰运输',   ontime: 76.5, dwell: 142, tasks: 820,  hub: 'MIA.H' },
+    { name: '环球货运',   ontime: 89.7, dwell: 82,  tasks: 1210, hub: 'SEA.H' },
+    { name: '恒达物流',   ontime: 82.3, dwell: 112, tasks: 760,  hub: 'JFK.H' },
+    { name: '星辰运输',   ontime: 74.2, dwell: 158, tasks: 520,  hub: 'MIA.H' }
+];
+
+// Bottleneck lanes
+const LANES = [
+    { lane: 'LAX.H → JFK.H', overtime: 38.5, avgHrs: 62.4 },
+    { lane: 'MIA.H → ORD.H', overtime: 34.2, avgHrs: 48.1 },
+    { lane: 'JFK.H → ATL.H', overtime: 31.8, avgHrs: 22.6 },
+    { lane: 'LAX.H → DFW.H', overtime: 28.4, avgHrs: 28.3 },
+    { lane: 'SEA.H → ORD.H', overtime: 26.7, avgHrs: 35.2 },
+    { lane: 'ATL.H → MIA.H', overtime: 24.5, avgHrs: 14.8 },
+    { lane: 'ORD.H → DEN.H', overtime: 22.3, avgHrs: 18.5 },
+    { lane: 'DFW.H → LAX.H', overtime: 20.8, avgHrs: 26.7 },
+    { lane: 'JFK.H → MIA.H', overtime: 19.6, avgHrs: 24.3 },
+    { lane: 'DEN.H → SEA.H', overtime: 17.2, avgHrs: 22.1 }
+];
+
+// Transit links (Hub→Hub avg wait hours)
+const TRANSITS = [
+    { link: 'SEA.H→ORD.H', hours: 4.2 },
+    { link: 'LAX.H→DFW.H', hours: 3.6 },
+    { link: 'MIA.H→ATL.H', hours: 3.1 },
+    { link: 'JFK.H→ORD.H', hours: 2.8 },
+    { link: 'ATL.H→JFK.H', hours: 2.5 },
+    { link: 'DEN.H→LAX.H', hours: 2.2 },
+    { link: 'ORD.H→DEN.H', hours: 1.8 },
+    { link: 'DFW.H→ATL.H', hours: 1.5 }
+];
+
+// Supplier concentration per hub
+const CONCENTRATION = HUBS.map(h => ({
+    hub: h.code,
+    top1Share: h.code === 'ORD.H' ? 52 :
+               h.code === 'MIA.H' ? 46 :
+               h.code === 'JFK.H' ? 38 :
+               20 + Math.floor(Math.random() * 18)
+}));
+
+// 30-day trend
+const TREND = (function() {
+    const days = [];
+    for (let i = 29; i >= 0; i--) {
+        const d = new Date(2026, 3, 22 - i);
+        const isWeekend = d.getDay() === 0 || d.getDay() === 6;
+        const base = 86 + Math.sin(i / 5) * 2;
+        const val = +(base + (isWeekend ? -3 : 0) + (Math.random() - 0.5) * 2).toFixed(1);
+        days.push({ date: `${d.getMonth()+1}/${d.getDate()}`, ontime: val, isWeekend });
+    }
+    return days;
+})();
+
+// ============ DASHBOARD CLASS ============
+class Dashboard {
+    constructor() {
+        this.charts = {};
+        this.init();
+    }
+
+    init() {
+        this.populateFilters();
+        this.renderKPIs();
+        this.renderHubRank();
+        this.renderHeatmap();
+        this.renderCharts();
+        this.renderTable();
+        document.getElementById('data-date').textContent = '2026-04-22 08:00';
+    }
+
+    populateFilters() {
+        const hubSel = document.getElementById('filter-hub');
+        HUBS.forEach(h => {
+            const o = document.createElement('option');
+            o.value = h.code; o.textContent = `${h.code} · ${h.name}`;
+            hubSel.appendChild(o);
+        });
+        const supSel = document.getElementById('filter-supplier');
+        SUPPLIERS.forEach(s => {
+            const o = document.createElement('option');
+            o.value = s.name; o.textContent = s.name;
+            supSel.appendChild(o);
+        });
+    }
+
+    applyFilters() {
+        // Light-weight filter effect: re-scale KPIs and highlight
+        const hub = document.getElementById('filter-hub').value;
+        const daytype = document.getElementById('filter-daytype').value;
+        const period = document.getElementById('filter-period').value;
+
+        let pool = hub === 'all' ? HUBS : HUBS.filter(h => h.code === hub);
+        let factor = period === '7d' ? 0.24 : period === '90d' ? 3.0 : 1.0;
+        let dayAdj = daytype === 'weekend' ? -4 : daytype === 'weekday' ? +1.5 : 0;
+
+        this.renderKPIs(pool, factor, dayAdj);
+        this.renderHubRank(pool);
+        this.renderTable(pool);
+        // Update ontime chart
+        if (this.charts.ontime) {
+            this.charts.ontime.data.labels = pool.map(h => h.code);
+            this.charts.ontime.data.datasets[0].data = pool.map(h => +(h.pickup + dayAdj).toFixed(1));
+            this.charts.ontime.data.datasets[1].data = pool.map(h => +(h.depart + dayAdj).toFixed(1));
+            this.charts.ontime.data.datasets[2].data = pool.map(h => +(h.arrive + dayAdj).toFixed(1));
+            this.charts.ontime.update('none');
+        }
+    }
+
+    renderKPIs(pool = HUBS, factor = 1, dayAdj = 0) {
+        const totalTasks = Math.round(pool.reduce((s,h)=>s+h.tasks,0) * factor);
+        const avgOntime = +(pool.reduce((s,h)=>s+h.depart,0) / pool.length + dayAdj).toFixed(1);
+        const avgDwell = Math.round(pool.reduce((s,h)=>s+h.dwell,0) / pool.length);
+        const risk = pool.filter(h => h.grade === 'C' || h.load > 1.1).length;
+
+        document.getElementById('kpi-ontime').innerHTML = `${avgOntime}<small>%</small>`;
+        document.getElementById('kpi-tasks').textContent = totalTasks.toLocaleString();
+        document.getElementById('kpi-dwell').innerHTML = `${avgDwell}<small>分钟</small>`;
+        document.getElementById('kpi-hubs').textContent = pool.length;
+        document.getElementById('kpi-risk').textContent = risk;
+
+        document.getElementById('kpi-ontime-change').textContent = `▲ 1.2pp vs 上周期`;
+        document.getElementById('kpi-tasks-change').textContent = `▲ 6.8% vs 上周期`;
+        const dwellEl = document.getElementById('kpi-dwell-change');
+        dwellEl.textContent = `▲ 8.3% vs 上周期`;
+        dwellEl.className = 'kpi-change negative';
+    }
+
+    renderHubRank(pool = HUBS) {
+        const ranked = [...pool].sort((a,b) => b.health - a.health).slice(0, 8);
+        const ul = document.getElementById('hub-rank');
+        ul.innerHTML = ranked.map((h, i) => `
+            <li class="rank-item">
+                <div class="rank-num">${i+1}</div>
+                <div>
+                    <div class="rank-name">${h.code}</div>
+                    <div class="rank-sub">${h.name} · ${h.region}</div>
+                </div>
+                <div class="rank-bar-wrap"><div class="rank-bar" style="width:${h.health}%; background:${this.getGradeColor(h.grade)};"></div></div>
+                <div class="rank-value">${h.health}<span class="badge grade-${h.grade}" style="margin-left:6px">${h.grade}</span></div>
+            </li>
+        `).join('');
+    }
+
+    getGradeColor(g) {
+        return g === 'S' ? '#10b981' : g === 'A' ? '#3b82f6' : g === 'B' ? '#f59e0b' : '#ef4444';
+    }
+
+    renderHeatmap() {
+        const grid = document.getElementById('heatmap');
+        let html = '<div class="heatmap-label"></div>';
+        for (let h = 0; h < 24; h++) html += `<div class="heatmap-hour">${h}</div>`;
+
+        const max = Math.max(...HEATMAP.flatMap(r => r.hours));
+        HEATMAP.forEach(row => {
+            html += `<div class="heatmap-label">${row.hub}</div>`;
+            row.hours.forEach(v => {
+                const ratio = v / max;
+                const color = this.heatColor(ratio);
+                html += `<div class="heatmap-cell" style="background:${color}" title="${row.hub} ${v}辆">${v > max*0.7 ? v : ''}</div>`;
+            });
+        });
+        grid.innerHTML = html;
+
+        // Legend
+        const bar = document.getElementById('heatmap-legend-bar');
+        let g = '';
+        for (let i = 0; i <= 5; i++) g += `<div style="flex:1;background:${this.heatColor(i/5)}"></div>`;
+        bar.innerHTML = g;
+    }
+
+    heatColor(ratio) {
+        if (ratio < 0.15) return '#e0f2fe';
+        if (ratio < 0.3) return '#7dd3fc';
+        if (ratio < 0.5) return '#38bdf8';
+        if (ratio < 0.7) return '#f59e0b';
+        if (ratio < 0.85) return '#f97316';
+        return '#dc2626';
+    }
+
+    renderCharts() {
+        this.renderOntimeChart();
+        this.renderWeekdayChart();
+        this.renderSupplierChart();
+        this.renderLanesChart();
+        this.renderTransitChart();
+        this.renderConcentrationChart();
+        this.renderTrendChart();
+        this.renderCostChart();
+    }
+
+    renderOntimeChart() {
+        const ctx = document.getElementById('chart-ontime').getContext('2d');
+        this.charts.ontime = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: HUBS.map(h => h.code),
+                datasets: [
+                    { label: '提货准点率', data: HUBS.map(h => h.pickup), backgroundColor: '#60a5fa', borderRadius: 3 },
+                    { label: '发车准点率', data: HUBS.map(h => h.depart), backgroundColor: '#f59e0b', borderRadius: 3 },
+                    { label: '到达准点率', data: HUBS.map(h => h.arrive), backgroundColor: '#10b981', borderRadius: 3 }
+                ]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'top', labels: { boxWidth: 12, padding: 15, font: { size: 12 } } },
+                    tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.parsed.y}%` } }
+                },
+                scales: {
+                    y: { min: 60, max: 100, ticks: { callback: v => v + '%' }, grid: { color: '#f1f5f9' } },
+                    x: { grid: { display: false } }
+                }
+            }
+        });
+    }
+
+    renderWeekdayChart() {
+        const ctx = document.getElementById('chart-weekday').getContext('2d');
+        this.charts.weekday = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: WEEKDAY_WEEKEND.map(w => w.hub),
+                datasets: [
+                    { label: '工作日', data: WEEKDAY_WEEKEND.map(w => w.weekday), backgroundColor: '#3b82f6', borderRadius: 3 },
+                    { label: '周末',   data: WEEKDAY_WEEKEND.map(w => w.weekend), backgroundColor: '#ec4899', borderRadius: 3 }
+                ]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'top', labels: { boxWidth: 12, padding: 15 } },
+                    tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.parsed.y}%` } }
+                },
+                scales: {
+                    y: { min: 60, max: 100, ticks: { callback: v => v + '%' }, grid: { color: '#f1f5f9' } },
+                    x: { grid: { display: false } }
+                }
+            }
+        });
+    }
+
+    renderSupplierChart() {
+        const ctx = document.getElementById('chart-supplier').getContext('2d');
+        this.charts.supplier = new Chart(ctx, {
+            type: 'bubble',
+            data: {
+                datasets: SUPPLIERS.map((s, i) => ({
+                    label: s.name,
+                    data: [{ x: s.dwell, y: s.ontime, r: Math.sqrt(s.tasks) / 3 }],
+                    backgroundColor: COLORS[i % COLORS.length] + 'CC',
+                    borderColor: COLORS[i % COLORS.length],
+                    borderWidth: 1.5
+                }))
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'right', labels: { boxWidth: 10, padding: 8, font: { size: 11 } } },
+                    tooltip: {
+                        callbacks: {
+                            label: c => {
+                                const s = SUPPLIERS[c.datasetIndex];
+                                return `${s.name} | 准点率 ${s.ontime}% | 停留 ${s.dwell}min | 任务 ${s.tasks}`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: { title: { display: true, text: '场内平均停留 (分钟) →  越低越好' }, grid: { color: '#f1f5f9' } },
+                    y: { title: { display: true, text: '准点率 (%) ↑ 越高越好' }, min: 65, max: 100, ticks: { callback: v => v + '%' }, grid: { color: '#f1f5f9' } }
+                }
+            }
+        });
+    }
+
+    renderLanesChart() {
+        const ctx = document.getElementById('chart-lanes').getContext('2d');
+        this.charts.lanes = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: LANES.map(l => l.lane),
+                datasets: [
+                    { label: '超时率 (%)', data: LANES.map(l => l.overtime), backgroundColor: '#ef4444CC', borderRadius: 3, yAxisID: 'y' },
+                    { label: '平均耗时 (h)', data: LANES.map(l => l.avgHrs), backgroundColor: '#94a3b8CC', borderRadius: 3, yAxisID: 'y1' }
+                ]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true, maintainAspectRatio: false,
+                plugins: { legend: { position: 'top', labels: { boxWidth: 12, padding: 12 } } },
+                scales: {
+                    x: { grid: { color: '#f1f5f9' } },
+                    y: { grid: { display: false }, ticks: { font: { size: 11 } } }
+                }
+            }
+        });
+    }
+
+    renderTransitChart() {
+        const ctx = document.getElementById('chart-transit').getContext('2d');
+        this.charts.transit = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: TRANSITS.map(t => t.link),
+                datasets: [{
+                    label: '平均等待时长 (h)',
+                    data: TRANSITS.map(t => t.hours),
+                    backgroundColor: TRANSITS.map(t => t.hours > 3 ? '#ef4444CC' : t.hours > 2 ? '#f59e0bCC' : '#10b981CC'),
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${c.parsed.y} 小时` } } },
+                scales: {
+                    y: { beginAtZero: true, title: { display: true, text: '小时' }, grid: { color: '#f1f5f9' } },
+                    x: { grid: { display: false } }
+                }
+            }
+        });
+    }
+
+    renderConcentrationChart() {
+        const ctx = document.getElementById('chart-concentration').getContext('2d');
+        const sorted = [...CONCENTRATION].sort((a,b) => b.top1Share - a.top1Share);
+        this.charts.concentration = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: sorted.map(c => c.hub),
+                datasets: [{
+                    label: 'Top1 供应商占比',
+                    data: sorted.map(c => c.top1Share),
+                    backgroundColor: sorted.map(c => c.top1Share > 45 ? '#ef4444CC' : c.top1Share > 35 ? '#f59e0bCC' : '#10b981CC'),
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true, maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: { callbacks: { label: c => `${c.parsed.x}% ${c.parsed.x > 40 ? '(高集中风险)' : ''}` } }
+                },
+                scales: {
+                    x: { beginAtZero: true, max: 60, ticks: { callback: v => v + '%' }, grid: { color: '#f1f5f9' } },
+                    y: { grid: { display: false } }
+                }
+            }
+        });
+    }
+
+    renderTrendChart() {
+        const ctx = document.getElementById('chart-trend').getContext('2d');
+        this.charts.trend = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: TREND.map(t => t.date),
+                datasets: [{
+                    label: '网络综合准点率',
+                    data: TREND.map(t => t.ontime),
+                    borderColor: '#3b82f6',
+                    backgroundColor: '#3b82f620',
+                    borderWidth: 2.5, fill: true, tension: 0.35,
+                    pointRadius: 0, pointHoverRadius: 5,
+                    pointBackgroundColor: TREND.map(t => t.isWeekend ? '#ec4899' : '#3b82f6')
+                }, {
+                    label: '目标线 90%',
+                    data: TREND.map(() => 90),
+                    borderColor: '#10b981',
+                    borderWidth: 1.5, borderDash: [6,4],
+                    fill: false, pointRadius: 0
+                }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'top', labels: { boxWidth: 12, padding: 12 } },
+                    tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.parsed.y}%` } }
+                },
+                scales: {
+                    y: { min: 78, max: 95, ticks: { callback: v => v + '%' }, grid: { color: '#f1f5f9' } },
+                    x: { grid: { display: false }, ticks: { maxTicksLimit: 10 } }
+                }
+            }
+        });
+    }
+
+    renderCostChart() {
+        const ctx = document.getElementById('chart-cost').getContext('2d');
+        this.charts.cost = new Chart(ctx, {
+            type: 'scatter',
+            data: {
+                datasets: HUBS.map((h, i) => ({
+                    label: h.code,
+                    data: [{ x: h.cost, y: h.depart }],
+                    backgroundColor: COLORS[i % COLORS.length] + 'CC',
+                    borderColor: COLORS[i % COLORS.length],
+                    pointRadius: 11 + h.tasks / 1000,
+                    pointHoverRadius: 14 + h.tasks / 1000
+                }))
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'right', labels: { boxWidth: 10, padding: 6, font: { size: 11 } } },
+                    tooltip: {
+                        callbacks: {
+                            label: c => {
+                                const h = HUBS[c.datasetIndex];
+                                return `${h.code} | 成本 $${h.cost} | 准点 ${h.depart}% | 任务 ${h.tasks}`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: { title: { display: true, text: '单位任务成本 ($) →' }, min: 90, max: 150, grid: { color: '#f1f5f9' } },
+                    y: { title: { display: true, text: '发车准点率 (%) ↑' }, min: 70, max: 100, ticks: { callback: v => v + '%' }, grid: { color: '#f1f5f9' } }
+                }
+            }
+        });
+    }
+
+    renderTable(pool = HUBS) {
+        const tbody = document.getElementById('table-body');
+        const rows = [...pool].sort((a,b) => b.health - a.health);
+        tbody.innerHTML = rows.map(h => `
+            <tr>
+                <td><b>${h.code}</b> <span style="color:var(--text-muted); font-size:11px">${h.name}</span></td>
+                <td>${h.region}</td>
+                <td>${h.tasks.toLocaleString()}</td>
+                <td>${this.rateCell(h.pickup)}</td>
+                <td>${this.rateCell(h.depart)}</td>
+                <td>${this.rateCell(h.arrive)}</td>
+                <td>${h.dwell}</td>
+                <td>${this.loadCell(h.load)}</td>
+                <td><b>${h.health}</b></td>
+                <td><span class="badge grade-${h.grade}">${h.grade}</span></td>
+                <td>${this.alertCell(h.alert)}</td>
+            </tr>
+        `).join('');
+
+        // Sort
+        document.querySelectorAll('#data-table thead th').forEach(th => {
+            th.onclick = () => {
+                const field = th.dataset.field;
+                rows.sort((a,b) => typeof a[field] === 'number' ? b[field]-a[field] : String(a[field]).localeCompare(b[field]));
+                this.renderTable(rows);
+            };
+        });
+    }
+
+    rateCell(v) {
+        const color = v >= 90 ? 'var(--positive)' : v >= 82 ? 'var(--warning)' : 'var(--negative)';
+        return `<span style="color:${color}; font-weight:600">${v}%</span>`;
+    }
+    loadCell(v) {
+        const pct = Math.min(v * 100, 130);
+        const color = v > 1 ? 'var(--negative)' : v > 0.85 ? 'var(--warning)' : 'var(--positive)';
+        return `<div style="display:flex; align-items:center; gap:6px">
+            <div style="flex:1; height:6px; background:#f1f5f9; border-radius:3px; overflow:hidden">
+                <div style="width:${pct}%; height:100%; background:${color}"></div>
+            </div>
+            <span style="font-weight:600; min-width:38px">${(v*100).toFixed(0)}%</span>
+        </div>`;
+    }
+    alertCell(a) {
+        const map = { '超负荷': 'bad', '发车延误': 'warn', '标杆': 'ok', '正常': '' };
+        return a === '正常' ? `<span style="color:var(--text-muted)">正常</span>` :
+               `<span class="badge ${map[a]}">${a}</span>`;
+    }
+}
+
+const dashboard = new Dashboard();
+</script>
+</body>
+</html>
